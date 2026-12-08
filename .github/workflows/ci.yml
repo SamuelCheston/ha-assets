@@ -1,0 +1,41 @@
+name: Validate and package SVG assets
+
+on:
+  push:
+    branches: ['main']
+  pull_request:
+    branches: ['main']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  assets:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Validate SVG and assemble an asset archive
+        run: |
+          python3 - <<'PYTHON'
+          from pathlib import Path
+          from xml.etree import ElementTree
+          from zipfile import ZIP_DEFLATED, ZipFile
+
+          assets = sorted(Path().rglob("*.svg"))
+          if not assets:
+              raise SystemExit("No SVG assets found")
+          for asset in assets:
+              if ElementTree.parse(asset).getroot().tag != "{http://www.w3.org/2000/svg}svg":
+                  raise SystemExit(f"Invalid SVG root element: {asset}")
+          with ZipFile("ha-assets.zip", "w", compression=ZIP_DEFLATED) as archive:
+              for asset in assets:
+                  archive.write(asset, asset.as_posix())
+          PYTHON
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ha-assets
+          path: ha-assets.zip
+          if-no-files-found: error
